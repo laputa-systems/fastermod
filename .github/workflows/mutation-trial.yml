@@ -28,17 +28,17 @@ jobs:
       CARGO_INCREMENTAL: 0
       RUST_TEST_THREADS: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: laputa-systems/buildlib/setup@2da717c9157b9312f88972fd944c1f1f2a59d6af # v0.10.0
+      - uses: laputa-systems/buildlib/setup@v0.15.0
         with:
           tools: cpython
           lock: .github/tools.lock.json
       - run: rustup show active-toolchain
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+      - uses: swatinem/rust-cache@v2.9.3
+      - uses: taiki-e/install-action@v2.90.4
         with:
           tool: cargo-mutants@27.1.0
       - name: Prepare scratch
@@ -50,7 +50,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           TMPDIR: ${{ github.workspace }}/.work/tmp
         run: make mutants-diff BASE="origin/$BASE_REF"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: text-source-mutation-${{ matrix.os }}
