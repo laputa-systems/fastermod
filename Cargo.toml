@@ -50,10 +50,10 @@ name = "bench"
 harness = false
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1", default-features = false, features = ["std", "termios"] }
+rustix = { package = "laputa-rustix", registry = "mycrates", version = "1.1", default-features = false, features = ["std", "termios"] }
 
 [target.'cfg(unix)'.dev-dependencies]
-rustix = { version = "1.1", default-features = false, features = ["pty", "process"] }
+rustix = { package = "laputa-rustix", registry = "mycrates", version = "1.1", default-features = false, features = ["pty", "process"] }
 
 [profile.dev]
 debug = 0
