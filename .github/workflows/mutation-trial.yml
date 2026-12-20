@@ -38,7 +38,7 @@ jobs:
           lock: .github/tools.lock.json
       - run: rustup show active-toolchain
       - uses: swatinem/rust-cache@v2.9.3
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.19
         with:
           tool: cargo-mutants@27.1.0
       - name: Prepare scratch
