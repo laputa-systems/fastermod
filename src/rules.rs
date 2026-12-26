@@ -2,7 +2,6 @@
 //! executed sequentially over in-memory file contents. Configuration is
 //! data-only TOML — no code, no includes, no eval.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use grep::regex::RegexMatcherBuilder;
@@ -143,11 +142,12 @@ pub(crate) fn run_rules(
     ))?;
     let scanned = discovered.len();
 
-    let mut originals: BTreeMap<PathBuf, String> = BTreeMap::new();
-    let mut current: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut contents: Vec<(PathBuf, String, String)> = Vec::new();
     for f in &discovered {
-        originals.insert(f.path.clone(), f.contents.clone());
-        current.insert(f.path.clone(), f.contents.clone());
+        match contents.binary_search_by(|(path, _, _)| path.cmp(&f.path)) {
+            Ok(index) => contents[index] = (f.path.clone(), f.contents.clone(), f.contents.clone()),
+            Err(index) => contents.insert(index, (f.path.clone(), f.contents.clone(), f.contents.clone())),
+        }
     }
 
     let mut skipped: Vec<plan::SkippedFile> = Vec::new();
@@ -155,12 +155,12 @@ pub(crate) fn run_rules(
     let mut residual_names: Vec<String> = Vec::new();
     // Files no op could parse (no registered language) cannot contain
     // resolvable references; residual review only scans analyzable files.
-    let mut non_language: std::collections::BTreeSet<PathBuf> = std::collections::BTreeSet::new();
+    let mut non_language = vec![false; contents.len()];
 
     for (i, op) in ops.iter().enumerate() {
-        let files: Vec<SourceFile> = current
+        let files: Vec<SourceFile> = contents
             .iter()
-            .map(|(p, c)| SourceFile {
+            .map(|(p, _, c)| SourceFile {
                 path: p.clone(),
                 contents: c.clone(),
             })
@@ -179,8 +179,10 @@ pub(crate) fn run_rules(
             }
         };
         for s in run.skipped {
-            if s.reason.contains("no registered language") {
-                non_language.insert(s.path.clone());
+            if s.reason.contains("no registered language")
+                && let Ok(index) = contents.binary_search_by(|(path, _, _)| path.cmp(&s.path))
+            {
+                non_language[index] = true;
             }
             skipped.push(plan::SkippedFile {
                 path: s.path,
@@ -194,11 +196,9 @@ pub(crate) fn run_rules(
             });
         }
         // Thread in-memory contents forward: untouched files keep their text.
-        let mut touched = std::collections::BTreeSet::new();
         for pf in run.files {
-            if let Some(slot) = current.get_mut(&pf.path) {
-                *slot = pf.after.clone();
-                touched.insert(pf.path);
+            if let Ok(index) = contents.binary_search_by(|(path, _, _)| path.cmp(&pf.path)) {
+                contents[index].2 = pf.after;
             }
         }
         match &op.kind {
@@ -207,7 +207,6 @@ pub(crate) fn run_rules(
             }
             _ => {}
         }
-        let _ = touched;
     }
 
     // Residual review aid: spellings that ops targeted but that still appear
@@ -222,8 +221,8 @@ pub(crate) fn run_rules(
     };
     for name in &residual_names {
         let mut hits = 0usize;
-        for (p, c) in &current {
-            if !non_language.contains(p) && !is_rules_file(p) {
+        for (index, (p, _, c)) in contents.iter().enumerate() {
+            if !non_language[index] && !is_rules_file(p) {
                 hits += c.matches(name.as_str()).count();
             }
         }
@@ -241,8 +240,7 @@ pub(crate) fn run_rules(
 
     // Build the final plan: one collapsed edit per changed file.
     let mut files_out: Vec<PlannedFile> = Vec::new();
-    for (path, before) in &originals {
-        let after = &current[path];
+    for (path, before, after) in &contents {
         let edits: Vec<SpanEdit> = collapse_edit(before, after, EditKind::Mixed)
             .into_iter()
             .collect();
@@ -280,4 +278,39 @@ pub(crate) fn run_rules(
         plan::content_hash(&text)
     ));
     Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_rules;
+    use std::fs;
+
+    #[test]
+    fn sequential_rules_keep_sorted_files_and_do_not_write() {
+        let dir = std::env::temp_dir().join(format!("fastermod-rules-order-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let rules = dir.join("rules.toml");
+        fs::write(&rules, include_str!("../tests/fixtures/rules-swap/files/rules.toml")).unwrap();
+        for name in ["z.py", "a.py"] {
+            fs::write(dir.join(name), "a = old_a\nb = old_b\n").unwrap();
+        }
+        let root = dir.to_str().unwrap();
+        let plan = run_rules(rules.to_str().unwrap(), vec![root], None, false, false, &[], &[]).unwrap();
+        assert_eq!(plan.files.len(), 2);
+        assert_eq!(plan.files[0].path, dir.join("a.py"));
+        assert_eq!(plan.files[1].path, dir.join("z.py"));
+        for file in &plan.files {
+            assert_eq!(file.after, "a = old_b\nb = old_a\n");
+            assert_eq!(fs::read_to_string(&file.path).unwrap(), file.before);
+            assert_eq!(file.edits.len(), 1);
+        }
+        let failing = format!("{}\n[[op]]\ntype = \"rename\"\nold = \"\"\nnew = \"x\"\n", include_str!("../tests/fixtures/rules-swap/files/rules.toml"));
+        fs::write(&rules, failing).unwrap();
+        let error = run_rules(rules.to_str().unwrap(), vec![root], None, false, false, &[], &[]).unwrap_err();
+        assert_eq!(error.code, 2);
+        for file in &plan.files {
+            assert_eq!(fs::read_to_string(&file.path).unwrap(), file.before);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

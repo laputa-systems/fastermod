@@ -361,22 +361,21 @@ fn run_workspace(
 
     // Group mentions per file; expand unaliased import locals to their
     // references (the local binding takes the new name too).
-    let mut by_file: std::collections::BTreeMap<usize, Vec<crate::workspace::Mention>> =
-        std::collections::BTreeMap::new();
+    let mut by_file = vec![Vec::new(); ctxs.len()];
     for m in mentions {
-        by_file.entry(m.file).or_default().push(m);
+        by_file[m.file].push(m);
     }
-    for (fi, ms) in by_file.iter_mut() {
+    for (fi, ms) in by_file.iter_mut().enumerate() {
         let mut extra: Vec<crate::workspace::Mention> = Vec::new();
         for m in ms.iter() {
             if let Some(b) = m.local_binding {
-                let bb = &ctxs[*fi].analysis.bindings[b];
+                let bb = &ctxs[fi].analysis.bindings[b];
                 // Unaliased: the mention range IS the binding's name
                 // token, so the local binding (and its refs) renames.
                 if bb.name == m.range {
-                    for r in ctxs[*fi].analysis.refs_of(b) {
+                    for r in ctxs[fi].analysis.refs_of(b) {
                         extra.push(crate::workspace::Mention {
-                            file: *fi,
+                            file: fi,
                             range: r.name.clone(),
                             local_binding: None,
                         });
@@ -393,10 +392,9 @@ fn run_workspace(
 
     // Build per-file edits with expansion lookup, then verify.
     let mut touched_files = 0usize;
-    let mut file_edits: std::collections::BTreeMap<usize, Vec<SpanEdit>> =
-        std::collections::BTreeMap::new();
-    for (fi, ms) in &by_file {
-        let ctx = &ctxs[*fi];
+    let mut file_edits: Vec<(usize, Vec<SpanEdit>)> = Vec::new();
+    for (fi, ms) in by_file.iter().enumerate().filter(|(_, ms)| !ms.is_empty()) {
+        let ctx = &ctxs[fi];
         let file = ctx.file;
         let mut sites: Vec<(SpanEdit, Option<Expansion>)> = Vec::new();
         for m in ms {
@@ -414,7 +412,7 @@ fn run_workspace(
                 (new.to_string(), None)
             } else {
                 let is_decl = ctx.analysis.bindings.iter().any(|b| b.name == m.range);
-                let exp = expansion_at(ctxs, *fi, &m.range);
+                let exp = expansion_at(ctxs, fi, &m.range);
                 (expand_replacement(exp, old, new, is_decl), exp)
             };
             sites.push((
@@ -434,7 +432,7 @@ fn run_workspace(
         // Renamed bindings in this file: the def (when present) plus
         // every unaliased import local.
         let mut renamed: Vec<usize> = Vec::new();
-        if *fi == df {
+        if fi == df {
             renamed.push(db);
         }
         for m in ms {
@@ -499,7 +497,7 @@ fn run_workspace(
             )?;
         }
         touched_files += 1;
-        file_edits.insert(*fi, edits.clone());
+        file_edits.push((fi, edits.clone()));
         if let Some(planned) = syntax::finish_file(file, edits) {
             run.files.push(planned);
         }
@@ -895,4 +893,27 @@ pub(crate) fn run_rename(
         run.files.push(planned);
     }
     Ok(run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_rename;
+    use crate::source::SourceFile;
+
+    #[test]
+    fn workspace_rename_preserves_file_and_edit_order() {
+        let files = [
+            SourceFile { path: "b.js".into(), contents: include_str!("../tests/fixtures/rename-workspace-javascript/files/b.js").into() },
+            SourceFile { path: "a.js".into(), contents: include_str!("../tests/fixtures/rename-workspace-javascript/files/a.js").into() },
+        ];
+        let run = run_rename("foo", "qux", &files, None, &[]).unwrap();
+        assert_eq!(run.files.len(), 2);
+        assert_eq!(run.files[0].path, files[0].path);
+        assert_eq!(run.files[1].path, files[1].path);
+        assert_eq!(run.files[0].after, include_str!("../tests/fixtures/rename-workspace-javascript/expected/b.js"));
+        assert_eq!(run.files[1].after, include_str!("../tests/fixtures/rename-workspace-javascript/expected/a.js"));
+        for file in &run.files {
+            assert!(file.edits.windows(2).all(|pair| pair[0].byte_end <= pair[1].byte_start));
+        }
+    }
 }
