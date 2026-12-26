@@ -145,7 +145,6 @@ fn new_offset(expansion: Option<Expansion>, replacement: &str, new: &str) -> usi
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn verify_rename(
     spec: &LangSpec,
     contents: &str,

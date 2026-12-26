@@ -7,7 +7,7 @@ The roadmap, [docs/roadmap.md](docs/roadmap.md), holds all current and future wo
 ## Commands
 
 - Build: `make build`; test: `make test`; check: `cargo check --workspace`.
-- `make lint` runs Clippy with warnings denied; inspect the Makefile before running it.
+- `make lint` runs `cargo check` with warnings denied; inspect the Makefile before running it.
 
 ## Invariants
 

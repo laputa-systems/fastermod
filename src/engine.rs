@@ -20,7 +20,6 @@ use crate::{Failure, operational};
 
 /// Shared tail for every engine: validate, then JSON/check/apply/preview.
 /// `roots` are the declared coverage roots used by plan::apply containment.
-#[allow(clippy::too_many_arguments)]
 fn finish_pipeline(
     mut plan: plan::EditPlan,
     roots: &[String],
@@ -121,7 +120,6 @@ fn finish_pipeline(
 }
 
 /// Text-mode entry: build the plan, then share the report/apply tail.
-#[allow(clippy::too_many_arguments)]
 fn run_text_pipeline(
     regex: &Regex,
     matcher: &RegexMatcher,
@@ -240,7 +238,6 @@ fn interactive_syntax_review(
 }
 
 /// Discovery + engine dispatch for --ident and --rewrite.
-#[allow(clippy::too_many_arguments)]
 fn run_syntax_pipeline(
     mode: Mode,
     pattern: &str,

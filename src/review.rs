@@ -520,7 +520,6 @@ impl Fastermod {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run_fast(
         regex: &Regex,
         matcher: &RegexMatcher,
@@ -548,7 +547,6 @@ impl Fastermod {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run_fast_impl(
         regex: &Regex,
         matcher: &RegexMatcher,
