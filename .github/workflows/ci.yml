@@ -14,8 +14,35 @@ defaults:
     shell: bash -euo pipefail {0}
 
 jobs:
-  ci:
-    name: CI
+  changes:
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ fromJSON(steps.filter.outputs.groups).build }}
+      clean: ${{ steps.boundary.outputs.clean }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: boundary
+        run: |
+          if git diff --quiet af7d94c8c24ad43b921ae62a44a79bb81661fe44 HEAD -- . ':(exclude)TODO.md' ':(exclude)docs/roadmap.md' ':(exclude).github/ci-changed-paths.txt' ':(exclude).github/workflows/ci.yml' ':(exclude).github/workflows/actions.lock'; then
+            echo 'clean=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'clean=false' >> "$GITHUB_OUTPUT"
+          fi
+      - id: filter
+        uses: laputa-systems/buildlib/ci-filter@ca2ea43506119fe466f95f15ca18f49a98d0bda5
+        with:
+          mode: changes
+          table: .github/ci-changed-paths.txt
+  impact-ci:
+    name: CI (full)
+    needs: changes
+    if: ${{ needs.changes.outputs.build != 'false' || needs.changes.outputs.clean != 'true' }}
     runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
@@ -41,3 +68,18 @@ jobs:
         with:
           key: ${{ steps.kache.outputs.key }}
           cache-hit: ${{ steps.kache.outputs.cache-hit }}
+  ci:
+    name: CI
+    if: ${{ always() }}
+    needs: [changes, impact-ci]
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+    steps:
+      - uses: laputa-systems/buildlib/ci-filter@ca2ea43506119fe466f95f15ca18f49a98d0bda5
+        with:
+          mode: aggregate
+          needs: ${{ toJSON(needs) }}
+          skippable: ${{ needs.changes.result == 'success' && needs.changes.outputs.build == 'false' && needs.changes.outputs.clean == 'true' && 'impact-ci' || '' }}
+      - if: ${{ needs.changes.result != 'success' || (needs.impact-ci.result != 'success' && !(needs.changes.outputs.build == 'false' && needs.changes.outputs.clean == 'true' && needs.impact-ci.result == 'skipped')) }}
+        run: exit 1
