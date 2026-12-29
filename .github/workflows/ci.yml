@@ -14,8 +14,27 @@ defaults:
     shell: bash -euo pipefail {0}
 
 jobs:
-  ci:
-    name: CI
+  changes:
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ fromJSON(steps.filter.outputs.groups).build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: filter
+        uses: laputa-systems/buildlib/ci-filter@3f0bf3906d97ffcdfe623fa814c23130f591995f
+        with:
+          mode: changes
+          table: .github/ci-changed-paths.txt
+  impact-ci:
+    name: CI (full)
+    needs: changes
+    if: ${{ needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
@@ -26,6 +45,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Remove the files that cannot select this job
+        run: rm -f -- TODO.md docs/roadmap.md
       - uses: laputa-systems/buildlib/setup@v0.17.0
         with:
           tools: kache
@@ -41,3 +62,16 @@ jobs:
         with:
           key: ${{ steps.kache.outputs.key }}
           cache-hit: ${{ steps.kache.outputs.cache-hit }}
+  ci:
+    name: CI
+    if: ${{ always() }}
+    needs: [changes, impact-ci]
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+    steps:
+      - uses: laputa-systems/buildlib/ci-filter@3f0bf3906d97ffcdfe623fa814c23130f591995f
+        with:
+          mode: aggregate
+          needs: ${{ toJSON(needs) }}
+          skippable: ${{ needs.changes.result == 'success' && needs.changes.outputs.build == 'false' && 'impact-ci' || '' }}
