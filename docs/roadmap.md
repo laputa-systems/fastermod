@@ -4,4 +4,4 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-No active campaign. Open work is the [backlog](../TODO.md).
+No active campaign. Open work is the [backlog](../work/tickets).
