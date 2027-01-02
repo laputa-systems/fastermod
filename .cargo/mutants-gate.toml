@@ -1,6 +1,6 @@
 scope = ["src/source.rs"]
 critical = ' in (run_rename|run_workspace|verify_rename|assemble_plan|validate|apply_excluding|load|fingerprint_read_set|seen_fingerprint)$'
-irrelevant = ["*.md", "work/**", "LICENSE", "LICENSE.*", "tools/mutants_gate.LICENSE", "tools/bench_tier.py",
+irrelevant = ["*.md", "work/**", "LICENSE", "LICENSE.*", "sdk/**", "tools/mutants_gate.LICENSE", "tools/bench_tier.py",
               ".github/workflows/lint.yml", ".github/ci-changed-paths.txt", "Dockerfile", ".github/workflows/fleet-policy.yml", ".github/workflows/actions.lock"]
 budget_seconds = 900
 timeout_seconds = 25
