@@ -14,6 +14,9 @@ The command definitions are in the [`Makefile`](../Makefile).
 | Install a local release build | `make install` |
 | Run benchmarks | `make bench` |
 
+On macOS, put [Zig](https://ziglang.org/download/) on `PATH`. It compiles the bundled C grammars,
+so Xcode and its command line tools are not needed.
+
 `make install` builds a release binary and copies it to
 `~/.local/bin/fastermod`; on macOS it also applies ad hoc code signing.
 `src/main.rs` is a thin shim over `fastermod::run()`; `make bench` links
