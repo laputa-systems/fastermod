@@ -94,6 +94,11 @@ jobs:
           tags: fastermod-builder:${{ matrix.target }}
           cache-from: type=gha,scope=fastermod-${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=fastermod-${{ matrix.target }}
+      - uses: laputa-systems/buildlib/setup@v0.17.0
+        if: matrix.docker_platform == ''
+        with:
+          tools: zig
+          lock: .github/tools.lock.json
       # rust-toolchain.toml selects the pinned nightly; rustup installs it, with rust-src, on the first cargo call.
       - name: Build macOS release
         if: matrix.docker_platform == ''

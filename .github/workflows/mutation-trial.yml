@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
       - uses: laputa-systems/buildlib/setup@v0.17.0
         with:
-          tools: cpython
+          tools: ${{ runner.os == 'macOS' && 'cpython zig' || 'cpython' }}
           lock: .github/tools.lock.json
       - run: rustup show active-toolchain
       - uses: swatinem/rust-cache@v2.9.3
